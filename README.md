@@ -275,8 +275,7 @@ client = RelataClient(
 > MCP requests (`McpClient`) run as **`mcp-client`** — a different principal
 > with separate audit and quota accounting.
 >
-> For multi-tenant production: set a bearer token + `tenant=` on every
-> request. See `docs/src/end-users/defaults.md` for the full default-behavior
+> For production: set a bearer token on every request. Relata DB 3.0 is single-tenant: omit the tenant or use `"default"`; any other value is refused with 403. Multi-tenancy is Relata Enterprise DB. See `docs/src/end-users/defaults.md` for the full default-behavior
 > reference.
 
 ### Fluent query builder
@@ -396,7 +395,7 @@ RelataClient(
     bearer_token: str | None = None,
     purpose: str | None = None,
     timeout: float = 30.0,
-    tenant: str | None = None,        # X-Relata-Tenant-Id (multi-tenant)
+    tenant: str | None = None,        # X-Relata-Tenant-Id (3.0: only "default")
     acting_as: str | None = None,     # X-Acting-As (delegation)
     delegated_by: str | None = None,  # X-Delegated-By
     headers: dict[str, str] | None = None,  # arbitrary header overlay
