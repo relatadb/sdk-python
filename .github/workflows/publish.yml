@@ -1,8 +1,12 @@
 name: Publish to PyPI
 
-# Two release channels (sdks/README-v3-migration.md, "Release channels"):
-#   main -> 2.x line. Push or dispatch: bump the patch and publish (unchanged).
-#   v3   -> 3.x line. Dispatch ONLY, with an explicit 3.x `version` input.
+# Release channels (sdks/README-v3-migration.md, "Release channels"):
+#   main -> 3.x line (since 3.0 GA, 2026-12-01). Push or dispatch: publish
+#           EXACTLY the pyproject.toml version; no bump, so the SDK version
+#           stays equal to the server version. Skips a version already on PyPI.
+#   v2   -> 2.x maintenance line. Dispatch ONLY: bump the patch and publish.
+#           PyPI resolves the highest version, so a 2.x patch never displaces 3.x.
+#   v3   -> 3.x pre-release line. Dispatch ONLY, with an explicit 3.x `version` input.
 #           PyPI has no dist-tags: a final 3.x release becomes what a bare
 #           `pip install relata-sdk` resolves to for every user, so the v3
 #           channel accepts only a pre-release (3.0.0rc1, 3.0.0b1, ...) unless
@@ -58,6 +62,13 @@ jobs:
             main)
               echo "channel=main" >> "$GITHUB_OUTPUT"
               ;;
+            v2)
+              if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+                echo "::error::The v2 channel publishes only by manual dispatch."
+                exit 1
+              fi
+              echo "channel=v2" >> "$GITHUB_OUTPUT"
+              ;;
             v3)
               if ! printf '%s' "$INPUT_VERSION" | grep -Eq '^3\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$'; then
                 echo "::error::The v3 channel needs a 3.x PEP 440 'version' input, e.g. 3.0.0rc1 (got '${INPUT_VERSION}')."
@@ -70,14 +81,34 @@ jobs:
               echo "channel=v3" >> "$GITHUB_OUTPUT"
               ;;
             *)
-              echo "::error::Publishing runs only from main (2.x) or v3 (3.x), not '${GITHUB_REF_NAME}'."
+              echo "::error::Publishing runs only from main (3.x), v2 (2.x) or v3 (3.x pre-release), not '${GITHUB_REF_NAME}'."
               exit 1
               ;;
           esac
 
-      - name: Bump patch version (main)
-        id: bump
+      - name: Use the pyproject.toml version (main)
+        id: exact
         if: steps.channel.outputs.channel == 'main'
+        run: |
+          python3 - <<'EOF'
+          import tomli, urllib.request, urllib.error, os
+          version = tomli.load(open("pyproject.toml", "rb"))["project"]["version"]
+          try:
+              urllib.request.urlopen(f"https://pypi.org/pypi/relata-sdk/{version}/json")
+              print(f"Version {version} already on PyPI — skipping.")
+              skip = "true"
+          except urllib.error.HTTPError as e:
+              if e.code != 404:
+                  raise
+              print(f"Publishing {version} as it is in pyproject.toml.")
+              skip = "false"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"skip={skip}\n")
+          EOF
+
+      - name: Bump patch version (v2)
+        id: bump
+        if: steps.channel.outputs.channel == 'v2'
         run: |
           python3 - <<'EOF'
           import tomli, urllib.request, sys, os, re
@@ -123,7 +154,7 @@ jobs:
           EOF
 
       - name: Commit version bump
-        if: steps.channel.outputs.channel == 'main' && steps.bump.outputs.skip != 'true'
+        if: steps.channel.outputs.channel == 'v2' && steps.bump.outputs.skip != 'true'
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -170,17 +201,17 @@ jobs:
           EOF
 
       - name: Run tests
-        if: steps.bump.outputs.skip != 'true' && steps.v3ver.outputs.skip != 'true'
+        if: steps.exact.outputs.skip != 'true' && steps.bump.outputs.skip != 'true' && steps.v3ver.outputs.skip != 'true'
         run: |
           pip install -e ".[dev]" 2>/dev/null || pip install -e .
           pytest tests/ -q --tb=short
 
       - name: Build
-        if: steps.bump.outputs.skip != 'true' && steps.v3ver.outputs.skip != 'true'
+        if: steps.exact.outputs.skip != 'true' && steps.bump.outputs.skip != 'true' && steps.v3ver.outputs.skip != 'true'
         run: hatch build --clean
 
       - name: Publish
-        if: steps.bump.outputs.skip != 'true' && steps.v3ver.outputs.skip != 'true'
+        if: steps.exact.outputs.skip != 'true' && steps.bump.outputs.skip != 'true' && steps.v3ver.outputs.skip != 'true'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
