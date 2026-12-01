@@ -499,8 +499,8 @@ citations against an independent HTTP anchor, plus bounded ingestion receipts,
 auth/tenant behavior and a persistent single-node restart. Citation comparison
 waits for stable index visibility: TypeScript and Python required two
 before/after stabilization attempts for DataGrep; this does not promise
-immediate parity. See the [Files result](../../scripts/qualification/followup_pr5786_sdk_files_common_live.json)
-and [prepared result](../../scripts/qualification/followup_pr5786_sdk_files_prepared_live.json).
+immediate parity. See the Files result (removed in #6876; result recorded on its issue)
+and prepared result (removed in #6876; result recorded on its issue).
 These source-bound results do not claim package publication, PDF/OCR/provider
 extraction, replica or throughput qualification, interrupted-task resumption,
 or server-side cancellation. Prepared receipts describe historical local task
