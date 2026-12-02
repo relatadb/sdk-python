@@ -50,3 +50,20 @@ def test_create_links_passes_edge_properties_through() -> None:
     }
     client.create_links([edge])
     assert seen == [("/v1/links/batch", {"edges": [edge]})]
+
+
+def test_list_links_sends_only_given_filters() -> None:
+    client = RelataClient("http://example.invalid")
+    paths: list[str] = []
+
+    def get(path: str) -> dict[str, object]:
+        paths.append(path)
+        return {"links": []}
+
+    client._sync.get = get  # type: ignore[method-assign]  # noqa: SLF001
+    client.list_links()
+    client.list_links(link_name="KNOWS", source_id="p 1", as_of_system=5, limit=10, cursor="c&1")
+    assert paths == [
+        "/v1/links",
+        "/v1/links?link_name=KNOWS&source_id=p+1&as_of_system=5&cursor=c%261&limit=10",
+    ]

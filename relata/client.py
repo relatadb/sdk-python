@@ -1091,6 +1091,75 @@ class RelataClient:
             headers["X-Relata-Durability"] = durability
         return self._sync.post("/v1/links/batch", {"edges": edges}, extra_headers=headers or None)
 
+    @staticmethod
+    def _link_list_path(
+        link_name: str | None,
+        source_id: str | None,
+        target_id: str | None,
+        as_of: str | int | None,
+        as_of_system: str | int | None,
+        cursor: str | None,
+        limit: int | None,
+    ) -> str:
+        params = {
+            k: v
+            for k, v in (
+                ("link_name", link_name),
+                ("source_id", source_id),
+                ("target_id", target_id),
+                ("as_of", as_of),
+                ("as_of_system", as_of_system),
+                ("cursor", cursor),
+                ("limit", limit),
+            )
+            if v is not None
+        }
+        return f"/v1/links?{urlencode(params)}" if params else "/v1/links"
+
+    def list_links(
+        self,
+        *,
+        link_name: str | None = None,
+        source_id: str | None = None,
+        target_id: str | None = None,
+        as_of: str | int | None = None,
+        as_of_system: str | int | None = None,
+        cursor: str | None = None,
+        limit: int | None = None,
+    ) -> dict[str, object]:
+        """List native edges visible at ``(as_of, as_of_system)``, default now.
+
+        Sends ``GET /v1/links``. Times are integer nanoseconds or a UTC ISO-8601
+        datetime. Returns ``{"links": [...], "next_cursor"?}``; each link has
+        ``link_name``, ``source_id``, ``target_id``, ``weight``, the four
+        bi-temporal bounds and, when the edge has any, ``properties`` masked by
+        cell policies. Pass ``next_cursor`` back as ``cursor`` for the next
+        page; ``limit`` is 1-1000 (server default 100).
+        """
+        return self._sync.get(
+            self._link_list_path(
+                link_name, source_id, target_id, as_of, as_of_system, cursor, limit
+            )
+        )
+
+    async def alist_links(
+        self,
+        *,
+        link_name: str | None = None,
+        source_id: str | None = None,
+        target_id: str | None = None,
+        as_of: str | int | None = None,
+        as_of_system: str | int | None = None,
+        cursor: str | None = None,
+        limit: int | None = None,
+    ) -> dict[str, object]:
+        """Async counterpart of :meth:`list_links`."""
+        return await self._async.get(
+            self._link_list_path(
+                link_name, source_id, target_id, as_of, as_of_system, cursor, limit
+            )
+        )
+
     # ------------------------------------------------------------------
     # Identity resolution & entity lifecycle (#967)
     # ------------------------------------------------------------------
