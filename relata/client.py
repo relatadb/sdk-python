@@ -1288,15 +1288,22 @@ class RelataClient:
         to_id: str,
         *,
         max_hops: int | None = None,
+        as_of: str | int | None = None,
+        as_of_system: str | int | None = None,
     ) -> dict[str, object]:
         """Shortest path via the governed ``GET /v1/graph/shortest-path`` door.
 
         Unlike :meth:`graph_dijkstra` (a SQL operator), this exposes the HTTP
-        door's ``max_hops`` ceiling (#2344).
+        door's ``max_hops`` ceiling (#2344). ``as_of`` / ``as_of_system`` read the
+        graph at a valid / system time (integer nanoseconds or UTC ISO-8601).
         """
         params: dict[str, str | int] = {"from": from_id, "to": to_id}
         if max_hops is not None:
             params["max_hops"] = max_hops
+        if as_of is not None:
+            params["as_of"] = as_of
+        if as_of_system is not None:
+            params["as_of_system"] = as_of_system
         return self._sync.get(f"/v1/graph/shortest-path?{urlencode(params)}")
 
     def graph_traverse(
@@ -1306,8 +1313,12 @@ class RelataClient:
         direction: str | None = None,
         max_depth: int | None = None,
         limit: int | None = None,
+        as_of: str | int | None = None,
+        as_of_system: str | int | None = None,
     ) -> dict[str, object]:
         """Breadth-first traversal via the governed ``GET /v1/graph/traverse`` door.
+
+        ``as_of`` / ``as_of_system`` read the graph at a valid / system time.
 
         ``direction`` is ``"outbound"`` | ``"inbound"`` | ``"any"`` (server default
         outbound); the shorthands ``"out"`` / ``"in"`` / ``"both"`` are accepted and mapped,
@@ -1322,6 +1333,10 @@ class RelataClient:
             params["max_depth"] = max_depth
         if limit is not None:
             params["limit"] = limit
+        if as_of is not None:
+            params["as_of"] = as_of
+        if as_of_system is not None:
+            params["as_of_system"] = as_of_system
         return self._sync.get(f"/v1/graph/traverse?{urlencode(params)}")
 
     def graph_pagerank(
