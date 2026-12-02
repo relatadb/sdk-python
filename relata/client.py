@@ -1044,15 +1044,26 @@ class RelataClient:
         source_type: str,
         target_id: str,
         target_type: str,
+        *,
+        properties: dict[str, str | int | float | bool] | None = None,
     ) -> dict[str, object]:
-        """Create a typed, governed link (edge) between two objects."""
-        return self._sync.post("/v1/links", {
+        """Create a typed, governed link (edge) between two objects.
+
+        ``properties`` is an optional flat map of relationship properties: up to
+        64 entries, names 1-128 bytes not starting with ``_``, values a string of
+        up to 4096 bytes, a bool or a finite number. The server refuses anything
+        else with 400 ``invalid-link-properties``.
+        """
+        body: dict[str, object] = {
             "link_name": link_name,
             "source_id": source_id,
             "source_type": source_type,
             "target_id": target_id,
             "target_type": target_type,
-        })
+        }
+        if properties is not None:
+            body["properties"] = properties
+        return self._sync.post("/v1/links", body)
 
     def create_links(
         self,
@@ -1064,7 +1075,8 @@ class RelataClient:
         """Bulk-create up to 5000 edges in one idempotent, durable request.
 
         Each edge is ``{"link_name", "source_id", "source_type", "target_id",
-        "target_type", "weight"?}``. Edges are keyed by ``(link_name,
+        "target_type", "weight"?, "properties"?}``; ``properties`` follows the
+        same rules as in :meth:`create_link`. Edges are keyed by ``(link_name,
         source_id, target_id)`` within the tenant: an existing current edge is
         counted under ``already_present`` and never written twice, so a retry
         after a timeout or crash cannot duplicate. ``idempotency_key`` (sent as
