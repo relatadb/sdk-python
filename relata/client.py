@@ -87,6 +87,17 @@ _SCHEMA_ALTER_ACTIONS = {
 }
 
 
+def _delete_link_body(
+    link_name: str, source_id: str, target_id: str, valid_to: str | int | None
+) -> dict[str, object]:
+    body: dict[str, object] = {
+        "link_name": link_name, "source_id": source_id, "target_id": target_id,
+    }
+    if valid_to is not None:
+        body["valid_to"] = valid_to
+    return body
+
+
 def _dialect_headers(dialect: str | None) -> dict[str, str] | None:
     """Build the ``x-query-dialect`` header for :meth:`RelataClient.query`.
 
@@ -1046,6 +1057,8 @@ class RelataClient:
         target_type: str,
         *,
         properties: dict[str, str | int | float | bool] | None = None,
+        valid_from: str | int | None = None,
+        valid_to: str | int | None = None,
     ) -> dict[str, object]:
         """Create a typed, governed link (edge) between two objects.
 
@@ -1053,6 +1066,11 @@ class RelataClient:
         64 entries, names 1-128 bytes not starting with ``_``, values a string of
         up to 4096 bytes, a bool or a finite number. The server refuses anything
         else with 400 ``invalid-link-properties``.
+
+        ``valid_from`` / ``valid_to`` set the relationship's valid time (integer
+        nanoseconds or UTC ISO-8601); ``valid_from`` defaults to now and an
+        omitted ``valid_to`` leaves it open. Invalid times get 400
+        ``invalid-link-validity``.
         """
         body: dict[str, object] = {
             "link_name": link_name,
@@ -1063,6 +1081,10 @@ class RelataClient:
         }
         if properties is not None:
             body["properties"] = properties
+        if valid_from is not None:
+            body["valid_from"] = valid_from
+        if valid_to is not None:
+            body["valid_to"] = valid_to
         return self._sync.post("/v1/links", body)
 
     def create_links(
@@ -1164,7 +1186,14 @@ class RelataClient:
     # Identity resolution & entity lifecycle (#967)
     # ------------------------------------------------------------------
 
-    def delete_link(self, link_name: str, source_id: str, target_id: str) -> dict[str, object]:
+    def delete_link(
+        self,
+        link_name: str,
+        source_id: str,
+        target_id: str,
+        *,
+        valid_to: str | int | None = None,
+    ) -> dict[str, object]:
         """Close matching current native edges in this tenant, retaining history.
 
         Sends ``DELETE /v1/links`` with the exact link name and endpoint IDs.
@@ -1178,18 +1207,27 @@ class RelataClient:
         edges or an 8 MiB journal record returns HTTP 413 before mutation.
         HTTP 503 with ``retryable: false``
         means the outcome needs reconciliation; mutations are not retried.
+
+        With ``valid_to`` the relationship is recorded as ended at that valid
+        time instead (integer nanoseconds or UTC ISO-8601); it stays visible
+        to reads before that time.
         """
-        return self._sync.delete("/v1/links", {
-            "link_name": link_name, "source_id": source_id, "target_id": target_id,
-        })
+        return self._sync.delete("/v1/links", _delete_link_body(
+            link_name, source_id, target_id, valid_to
+        ))
 
     async def adelete_link(
-        self, link_name: str, source_id: str, target_id: str
+        self,
+        link_name: str,
+        source_id: str,
+        target_id: str,
+        *,
+        valid_to: str | int | None = None,
     ) -> dict[str, object]:
         """Async counterpart of delete_link; mutations are not automatically retried."""
-        return await self._async.delete("/v1/links", {
-            "link_name": link_name, "source_id": source_id, "target_id": target_id,
-        })
+        return await self._async.delete("/v1/links", _delete_link_body(
+            link_name, source_id, target_id, valid_to
+        ))
 
     def resolve_identity(
         self,
