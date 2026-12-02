@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator, Sequence
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlencode
 
@@ -117,7 +117,13 @@ def _commit_payload(
 
 
 def _changes_path(
-    cursor: str | None, limit: int | None, object_type: str | None, start: str | None
+    cursor: str | None,
+    limit: int | None,
+    object_type: str | Sequence[str] | None,
+    start: str | None,
+    wait_ms: int | None = None,
+    include_values: bool = False,
+    fields: Sequence[str] | None = None,
 ) -> str:
     params: dict[str, str] = {}
     if cursor is not None:
@@ -125,9 +131,16 @@ def _changes_path(
     if limit is not None:
         params["limit"] = str(limit)
     if object_type is not None:
-        params["type"] = _validate_object_type(object_type)
+        types = [object_type] if isinstance(object_type, str) else list(object_type)
+        params["type"] = ",".join(_validate_object_type(t) for t in types)
     if start is not None:
         params["start"] = start
+    if wait_ms is not None:
+        params["wait_ms"] = str(wait_ms)
+    if include_values:
+        params["include"] = "values"
+    if fields:
+        params["fields"] = ",".join(fields)
     return "/v1/changes" + ("?" + urlencode(params) if params else "")
 
 
@@ -441,8 +454,11 @@ class ObjectClient:
         *,
         cursor: str | None = None,
         limit: int | None = None,
-        object_type: str | None = None,
+        object_type: str | Sequence[str] | None = None,
         start: str | None = None,
+        wait_ms: int | None = None,
+        include_values: bool = False,
+        fields: Sequence[str] | None = None,
     ) -> dict[str, Any]:
         """Read one page of the object change feed (``GET /v1/changes``, #5716).
 
@@ -454,16 +470,26 @@ class ObjectClient:
         server can no longer serve raises the API error for ``410``
         (``change-feed-resync-required``); re-read state and restart with
         ``start="latest"``.
+
+        #6603: ``object_type`` may list several types. ``wait_ms`` long-polls: with
+        nothing past the cursor the server waits up to that long (max 25000) for
+        an event. ``include_values=True`` adds each object's current row, read
+        now and masked like ``GET /v1/objects`` (``values``, ``valuesVersion``,
+        or ``valuesOmitted``); ``fields`` limits it to those fields.
         """
-        return dict(self._t.get(_changes_path(cursor, limit, object_type, start)))
+        return dict(self._t.get(_changes_path(
+            cursor, limit, object_type, start, wait_ms, include_values, fields
+        )))
 
     def iter_change_pages(
         self,
         *,
         cursor: str | None = None,
         limit: int | None = None,
-        object_type: str | None = None,
+        object_type: str | Sequence[str] | None = None,
         start: str | None = None,
+        include_values: bool = False,
+        fields: Sequence[str] | None = None,
     ) -> Iterator[dict[str, Any]]:
         """Yield successive pages of the change feed until the consumer is caught up.
 
@@ -476,7 +502,10 @@ class ObjectClient:
         a disabled feed raises the API error for ``404 change-feed-disabled``.
         """
         while True:
-            page = self.changes(cursor=cursor, limit=limit, object_type=object_type, start=start)
+            page = self.changes(
+                cursor=cursor, limit=limit, object_type=object_type, start=start,
+                include_values=include_values, fields=fields,
+            )
             yield page
             if not page.get("hasMore"):
                 return
@@ -487,9 +516,12 @@ class ObjectClient:
         *,
         cursor: str | None = None,
         limit: int | None = None,
-        object_type: str | None = None,
+        object_type: str | Sequence[str] | None = None,
         start: str | None = None,
         poll_interval: float = 1.0,
+        wait_ms: int | None = None,
+        include_values: bool = False,
+        fields: Sequence[str] | None = None,
         max_reconnects: int = 8,
         reconnect_backoff: float = 0.5,
         max_backoff: float = 30.0,
@@ -499,7 +531,9 @@ class ObjectClient:
         Yields each non-empty page. The cursor only advances after the consumer
         asks for the next page, so persist ``page["nextCursor"]`` once its events
         are processed; after a crash pass it back as ``cursor=`` for at-least-once
-        delivery with no gap. When caught up the follower sleeps ``poll_interval``.
+        delivery with no gap. When caught up the follower sleeps ``poll_interval``,
+        or, with ``wait_ms`` set (#6603), long-polls the server for up to that long
+        instead of sleeping, so a new event arrives without a polling delay.
         A transient failure (network loss, 429, 5xx) is retried from the last
         delivered cursor with exponential backoff (``reconnect_backoff`` doubling
         up to ``max_backoff``, honouring a server ``Retry-After``); after
@@ -509,10 +543,15 @@ class ObjectClient:
         generator.
         """
         failures = 0
+        caught_up = False
         while True:
+            waited = caught_up and wait_ms is not None
+            began = time.monotonic()
             try:
                 page = self.changes(
-                    cursor=cursor, limit=limit, object_type=object_type, start=start
+                    cursor=cursor, limit=limit, object_type=object_type, start=start,
+                    wait_ms=wait_ms if caught_up else None,
+                    include_values=include_values, fields=fields,
                 )
             except Exception as exc:
                 if not _is_transient(exc) or failures >= max_reconnects:
@@ -524,8 +563,15 @@ class ObjectClient:
             cursor, start = page["nextCursor"], None
             if page.get("events"):
                 yield page
-            if not page.get("hasMore"):
+            caught_up = not page.get("hasMore")
+            if caught_up and wait_ms is None:
                 time.sleep(poll_interval)
+            elif waited and not page.get("events"):
+                # An empty long-poll that returned early (a server that does not
+                # wait) must not spin: pace it like a plain poll.
+                rest = poll_interval - (time.monotonic() - began)
+                if rest > 0:
+                    time.sleep(rest)
 
     def close(self) -> None:
         self._t.close()
@@ -756,8 +802,11 @@ class AsyncObjectClient:
         *,
         cursor: str | None = None,
         limit: int | None = None,
-        object_type: str | None = None,
+        object_type: str | Sequence[str] | None = None,
         start: str | None = None,
+        wait_ms: int | None = None,
+        include_values: bool = False,
+        fields: Sequence[str] | None = None,
     ) -> dict[str, Any]:
         """Read one page of the object change feed (``GET /v1/changes``, #5716).
 
@@ -769,21 +818,32 @@ class AsyncObjectClient:
         server can no longer serve raises the API error for ``410``
         (``change-feed-resync-required``); re-read state and restart with
         ``start="latest"``.
+
+        #6603: ``object_type`` may list several types. ``wait_ms`` long-polls: with
+        nothing past the cursor the server waits up to that long (max 25000) for
+        an event. ``include_values=True`` adds each object's current row, read
+        now and masked like ``GET /v1/objects`` (``values``, ``valuesVersion``,
+        or ``valuesOmitted``); ``fields`` limits it to those fields.
         """
-        return dict(await self._t.get(_changes_path(cursor, limit, object_type, start)))
+        return dict(await self._t.get(_changes_path(
+            cursor, limit, object_type, start, wait_ms, include_values, fields
+        )))
 
     async def iter_change_pages(
         self,
         *,
         cursor: str | None = None,
         limit: int | None = None,
-        object_type: str | None = None,
+        object_type: str | Sequence[str] | None = None,
         start: str | None = None,
+        include_values: bool = False,
+        fields: Sequence[str] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Async twin of :meth:`ObjectClient.iter_change_pages`."""
         while True:
             page = await self.changes(
-                cursor=cursor, limit=limit, object_type=object_type, start=start
+                cursor=cursor, limit=limit, object_type=object_type, start=start,
+                include_values=include_values, fields=fields,
             )
             yield page
             if not page.get("hasMore"):
@@ -795,9 +855,12 @@ class AsyncObjectClient:
         *,
         cursor: str | None = None,
         limit: int | None = None,
-        object_type: str | None = None,
+        object_type: str | Sequence[str] | None = None,
         start: str | None = None,
         poll_interval: float = 1.0,
+        wait_ms: int | None = None,
+        include_values: bool = False,
+        fields: Sequence[str] | None = None,
         max_reconnects: int = 8,
         reconnect_backoff: float = 0.5,
         max_backoff: float = 30.0,
@@ -807,7 +870,9 @@ class AsyncObjectClient:
         Yields each non-empty page. The cursor only advances after the consumer
         asks for the next page, so persist ``page["nextCursor"]`` once its events
         are processed; after a crash pass it back as ``cursor=`` for at-least-once
-        delivery with no gap. When caught up the follower sleeps ``poll_interval``.
+        delivery with no gap. When caught up the follower sleeps ``poll_interval``,
+        or, with ``wait_ms`` set (#6603), long-polls the server for up to that long
+        instead of sleeping, so a new event arrives without a polling delay.
         A transient failure (network loss, 429, 5xx) is retried from the last
         delivered cursor with exponential backoff (``reconnect_backoff`` doubling
         up to ``max_backoff``, honouring a server ``Retry-After``); after
@@ -817,10 +882,15 @@ class AsyncObjectClient:
         generator.
         """
         failures = 0
+        caught_up = False
         while True:
+            waited = caught_up and wait_ms is not None
+            began = time.monotonic()
             try:
                 page = await self.changes(
-                    cursor=cursor, limit=limit, object_type=object_type, start=start
+                    cursor=cursor, limit=limit, object_type=object_type, start=start,
+                    wait_ms=wait_ms if caught_up else None,
+                    include_values=include_values, fields=fields,
                 )
             except Exception as exc:
                 if not _is_transient(exc) or failures >= max_reconnects:
@@ -832,8 +902,15 @@ class AsyncObjectClient:
             cursor, start = page["nextCursor"], None
             if page.get("events"):
                 yield page
-            if not page.get("hasMore"):
+            caught_up = not page.get("hasMore")
+            if caught_up and wait_ms is None:
                 await asyncio.sleep(poll_interval)
+            elif waited and not page.get("events"):
+                # An empty long-poll that returned early (a server that does not
+                # wait) must not spin: pace it like a plain poll.
+                rest = poll_interval - (time.monotonic() - began)
+                if rest > 0:
+                    await asyncio.sleep(rest)
 
     async def close(self) -> None:
         await self._t.aclose()
