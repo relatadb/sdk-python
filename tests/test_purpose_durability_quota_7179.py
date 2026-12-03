@@ -253,3 +253,43 @@ def test_memory_adapters_base_url_form_sends_api_key(
     assert captured["base_url"] == BASE
     assert captured["bearer_token"] == "rk_live_123"
     assert captured["purpose"] == "agent"
+
+
+# ---------------------------------------------------------------------------
+# 6. GraphQL purpose travels in the x-relata-purpose header
+# ---------------------------------------------------------------------------
+
+
+def _graphql_client(seen: list[httpx.Request], *, purpose: str | None) -> RelataClient:
+    mock = _recorder(seen, {"data": []})
+    client = RelataClient(BASE, purpose=purpose)
+    client._RelataClient__sync_transport = HttpTransport(  # type: ignore[attr-defined]
+        BASE, None, 30.0, transport=mock, extra_headers=None
+    )
+    client._RelataClient__async_transport = AsyncHttpTransport(  # type: ignore[attr-defined]
+        BASE, None, 30.0, transport=mock, extra_headers=None
+    )
+    return client
+
+
+def test_graphql_sends_default_and_per_call_purpose_header() -> None:
+    seen: list[httpx.Request] = []
+    client = _graphql_client(seen, purpose="audit")
+    client.graphql("{ Person { id } }")
+    client.graphql("{ Person { id } }", purpose="fraud")
+    assert seen[0].url.path == "/v1/graphql"
+    assert seen[0].headers["x-relata-purpose"] == "audit"
+    assert seen[1].headers["x-relata-purpose"] == "fraud"
+    assert json.loads(seen[0].content) == {"query": "{ Person { id } }"}
+
+
+async def test_agraphql_sends_purpose_header() -> None:
+    seen: list[httpx.Request] = []
+    await _graphql_client(seen, purpose="audit").agraphql("{ Person { id } }")
+    assert seen[0].headers["x-relata-purpose"] == "audit"
+
+
+def test_graphql_without_purpose_sends_no_header() -> None:
+    seen: list[httpx.Request] = []
+    _graphql_client(seen, purpose=None).graphql("{ Person { id } }")
+    assert "x-relata-purpose" not in seen[0].headers

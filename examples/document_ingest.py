@@ -5,7 +5,7 @@ in an external processor or adapter. The server only accepts governed
 ``DocumentSource``/``DocumentChunk`` rows; it exposes no extractor envelope.
 
 Run:
-    RELATA_BEARER_TOKEN=secret python examples/document_ingest.py
+    RELATA_API_KEY=<key from `relata token create`> python examples/document_ingest.py
 """
 
 import os
@@ -27,7 +27,7 @@ objects = [
 
 with RelataClient(
     os.environ.get("RELATA_URL", "http://localhost:9090"),
-    bearer_token=os.environ.get("RELATA_BEARER_TOKEN"),
+    bearer_token=os.environ.get("RELATA_API_KEY"),
     purpose="rag",
 ) as client:
     receipt = client.ingest_document(objects)

@@ -6,7 +6,7 @@ them to the generic ``POST /v1/ingest?object_type=CdrRecord`` contract.
 Register the type once with the ``telco-cdr`` schema package.
 
 Run:
-    RELATA_BEARER_TOKEN=secret python examples/cdr_ingest.py
+    RELATA_API_KEY=<key from `relata token create`> python examples/cdr_ingest.py
 """
 
 import os
@@ -25,7 +25,7 @@ rows = [
 
 with RelataClient(
     os.environ.get("RELATA_URL", "http://localhost:9090"),
-    bearer_token=os.environ.get("RELATA_BEARER_TOKEN"),
+    bearer_token=os.environ.get("RELATA_API_KEY"),
     purpose="investigation",
 ) as client:
     receipt = IngestClient.from_client(client).ingest_cdr(rows)

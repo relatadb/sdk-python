@@ -2499,6 +2499,8 @@ class RelataClient:
         query: str,
         variables: dict[str, object] | None = None,
         operation_name: str | None = None,
+        *,
+        purpose: str | None = None,
     ) -> dict[str, object] | list[dict[str, object]] | None:
         """Execute a GraphQL query against the governed query path (ADR-220).
 
@@ -2511,6 +2513,10 @@ class RelataClient:
                 dropped. String values are bound as quoted literals, so
                 variable content cannot inject SQL.
             operation_name: Optional operation name (multi-operation documents).
+            purpose: Purpose for this call; falls back to the client default.
+                Sent as the ``x-relata-purpose`` header, the only place the
+                server reads a GraphQL purpose (#7179). With neither set no
+                header is sent and the server uses its default purpose.
 
         Returns:
             The ``data`` field — a list of row objects for a query, or the
@@ -2524,7 +2530,16 @@ class RelataClient:
             body["variables"] = variables
         if operation_name is not None:
             body["operationName"] = operation_name
-        return _graphql_data(self._sync.post("/v1/graphql", body))
+        return _graphql_data(
+            self._sync.post(
+                "/v1/graphql", body, extra_headers=self._graphql_headers(purpose)
+            )
+        )
+
+    def _graphql_headers(self, purpose: str | None) -> dict[str, str] | None:
+        """``x-relata-purpose`` for a GraphQL call, or ``None`` when unset (#7179)."""
+        effective = self._resolve_purpose(purpose)
+        return {"x-relata-purpose": effective} if effective else None
 
 
     async def agraphql(
@@ -2532,11 +2547,17 @@ class RelataClient:
         query: str,
         variables: dict[str, object] | None = None,
         operation_name: str | None = None,
+        *,
+        purpose: str | None = None,
     ) -> dict[str, object] | list[dict[str, object]] | None:
-        """Async variant of :meth:`graphql`."""
+        """Async variant of :meth:`graphql` (sends ``x-relata-purpose`` the same way)."""
         body: dict[str, object] = {"query": query}
         if variables is not None:
             body["variables"] = variables
         if operation_name is not None:
             body["operationName"] = operation_name
-        return _graphql_data(await self._async.post("/v1/graphql", body))
+        return _graphql_data(
+            await self._async.post(
+                "/v1/graphql", body, extra_headers=self._graphql_headers(purpose)
+            )
+        )
