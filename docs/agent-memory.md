@@ -81,7 +81,7 @@ mem.recall_procedure("agent-1", all_versions=True, limit=10)
 
 LangChain, LlamaIndex, CrewAI, AutoGen and others wrap `Memory`; see [Adapters](adapters.md).
 The server reference is
-[Agent memory](https://github.com/relatadb/RelataDB/blob/develop/docs/src/end-users/agent-memory.md).
+[Agent memory](https://relatadb.dev/docs/reference/agent-memory).
 
 ## Example
 

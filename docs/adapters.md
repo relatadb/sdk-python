@@ -83,4 +83,4 @@ app = workflow.compile(checkpointer=checkpointer)
 ```
 
 `AsyncRelataCheckpointer` is the async form. See the
-[LangGraph checkpointer guide](https://github.com/relatadb/RelataDB/blob/develop/docs/src/guides/langgraph-checkpointer.md).
+[LangGraph checkpointer guide](https://relatadb.dev/docs/sdks/python).

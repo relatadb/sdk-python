@@ -7,7 +7,7 @@ stores its own cursor. `ObjectClient` wraps it with three methods.
 The feed is **off by default**. Start the server with `RELATA_CHANGE_FEED_ENABLE=true`; while it is
 off, reads raise the API error for `404 change-feed-disabled`. Writes made while the feed was off
 are not captured. See the server guide,
-[Object change feed](https://github.com/relatadb/RelataDB/blob/develop/docs/src/guides/object-change-feed.md),
+[Object change feed](https://relatadb.dev/docs/reference/v1-routes),
 for what produces events and how durability works.
 
 ## Follow the feed

@@ -3,21 +3,20 @@
 Python SDK for [Relata DB](https://relatadb.dev), the governed temporal data engine.
 
 - **Package:** `relata-sdk` on PyPI · Python 3.11+ · depends on `httpx` and `pydantic`
-- **Repo:** [github.com/relatadb/sdk-python](https://github.com/relatadb/sdk-python), mirrored from
-  [`sdks/python`](https://github.com/relatadb/RelataDB/tree/develop/sdks/python) in the RelataDB
-  monorepo. Open pull requests and issues there.
+- **Repo:** [github.com/relatadb/sdk-python](https://github.com/relatadb/sdk-python). Open issues
+  there.
 - **By:** [ZySec AI](https://zysec.ai) · hello@zysec.ai
 
 **Server compatibility.** SDK 3.0.x calls the `/v1` routes of a Relata DB 3.0.x server. Keep the
 SDK and the server on the same major.minor version; older SDKs call unversioned routes and get
 404 from a 3.0 server. See
-[version pairing](https://github.com/relatadb/RelataDB/blob/develop/sdks/README-v3-migration.md#server-and-sdk-version-pairing).
+[version pairing](https://relatadb.dev/docs/compatibility).
 
 ## Quick start (5 minutes)
 
 ### 1. Start a server and create an API key
 
-Follow [Get started](https://github.com/relatadb/RelataDB/blob/develop/docs/src/getting-started/get-started.md)
+Follow [Get started](https://relatadb.dev/docs/quickstart)
 to run `relata serve`. Then create an API key with the admin token and export it:
 
 ```bash
@@ -76,15 +75,16 @@ with RelataClient("http://localhost:9090", bearer_token=api_key, purpose="analyt
         print(hit.id, hit.score)
 ```
 
-Every query needs a purpose: set a default on the client (as above) or pass `purpose=` per call.
-Without one the SDK raises `PurposeError` before sending the request.
+This SDK requires a purpose on every query: set a default on the client (as above) or pass
+`purpose=` per call. Without one the SDK raises `PurposeError` before sending the request (the
+server does not require one; see #7179).
 
 > **Semantic search needs an embedder.** Without `RELATA_EMBED_URL` on the server, vector
 > similarity, hybrid search and memory recall rank by token overlap, and results carry
 > `embedding.mode=lexical-fallback`. The SDK logs a warning on the `relata` logger when it sees
 > one. See [Search](docs/search.md).
 
-The monorepo's [Python quickstart](https://github.com/relatadb/RelataDB/blob/develop/docs/src/getting-started/python-quickstart.md)
+The [Python SDK guide](https://relatadb.dev/docs/sdks/python) on relatadb.dev
 walks the same path with memory, Cypher and the Jupyter magic.
 
 ## Guides

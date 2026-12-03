@@ -60,7 +60,7 @@ except RelataError as exc:
 ```
 
 The catalogue of codes is in
-[Error codes](https://github.com/relatadb/RelataDB/blob/develop/docs/src/end-users/error-codes.md).
+[Error codes](https://relatadb.dev/docs/reference/error-codes).
 
 ## What the SDK retries
 

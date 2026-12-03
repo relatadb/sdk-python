@@ -5,7 +5,7 @@ wraps in `IngestClient`, `ObjectClient`, `Namespace.write` and `RelataClient.com
 important question for each call is what its acknowledgement promises.
 
 The server-side contract is in
-[Durable writes and cross-index freshness](https://github.com/relatadb/RelataDB/blob/develop/docs/src/guides/durable-writes-and-freshness.md).
+[Durable writes and cross-index freshness](https://relatadb.dev/docs/guides/ingestion).
 This page shows the SDK calls for it.
 
 ## Which door does what
@@ -97,7 +97,7 @@ print(result["commitId"], result["operations"])
 
 A failed `expected_version` raises `PreconditionFailedError` (HTTP 412) with `failed_operation`
 set, and nothing is written. See
-[Conditional writes and commit](https://github.com/relatadb/RelataDB/blob/develop/docs/src/guides/conditional-writes-and-commit.md).
+[Conditional writes and commit](https://relatadb.dev/docs/guides/ingestion).
 
 ## Waiting until a write is searchable
 

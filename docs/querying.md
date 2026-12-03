@@ -18,8 +18,8 @@ with RelataClient("http://localhost:9090", bearer_token=api_key, purpose="analyt
 `QueryResult` fields: `rows`, `row_count` (`len(result)`), `query_id`, `processing_time_ms`, and
 `embedding` on retrieval results (see [Search](search.md#the-lexical-fallback)). The SQL dialect
 has its own rules (for example `SELECT *` row shapes and unsupported aggregates); see the
-[SQL grammar](https://github.com/relatadb/RelataDB/blob/develop/docs/src/end-users/sql-grammar.md)
-and the [query cookbook](https://github.com/relatadb/RelataDB/blob/develop/docs/src/end-users/query-cookbook.md).
+[SQL grammar](https://relatadb.dev/docs/reference/sql)
+and the [query cookbook](https://relatadb.dev/docs/reference/query-cookbook).
 
 ## Purpose
 
@@ -31,13 +31,13 @@ client.query("SELECT COUNT(*) FROM Person", purpose="audit")            # per-ca
 ```
 
 `RelataClient.query`, `query_params` and the builder raise `PurposeError` before sending when
-neither a per-call nor a default purpose is set. On the server, purpose mode is `open` by default:
+neither a per-call nor a default purpose is set (the server does not require one; see #7179). On the server, purpose mode is `open` by default:
 the purpose is recorded in the audit log and not checked against a registry. Under enforcement an
 unregistered purpose is refused with `PurposeError`.
 
 The SQL `PURPOSE '<id>'` prefix is also accepted inside the statement text, for example
 `PURPOSE 'investigation:CASE-42' SELECT * FROM CallEvent`. See
-[Purpose](https://github.com/relatadb/RelataDB/blob/develop/docs/src/end-users/purpose.md).
+[Purpose](https://relatadb.dev/docs/concepts/governance).
 
 ## Time travel with `AS OF`
 
@@ -52,7 +52,7 @@ client.query("SELECT * FROM Person AS OF SYSTEM TIME '2024-06-01T00:00:00Z' WHER
 ```
 
 A query carries at most one `AS OF` clause. See
-[Bi-temporal queries](https://github.com/relatadb/RelataDB/blob/develop/docs/src/end-users/bitemporal.md)
+[Bi-temporal queries](https://relatadb.dev/docs/reference/bitemporal)
 for the combinations that are supported. Link and graph reads take `as_of=` / `as_of_system=`
 arguments instead (see [Graph and links](graph-and-links.md)).
 

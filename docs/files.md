@@ -3,7 +3,7 @@
 `FilesClient` and `AsyncFilesClient` store opaque bytes under governed keys through
 `/v1/files/content` and the resumable `/v1/files/uploads` session. Storing a file does not parse,
 extract or index it; document and media extraction belong to OpenETL. The server contract is the
-[HTTP Files API](https://github.com/relatadb/RelataDB/blob/develop/docs/src/specs/files-api.md).
+[HTTP Files API](https://relatadb.dev/docs/reference/v1-routes).
 
 ```python
 from relata import FilesClient, RelataClient

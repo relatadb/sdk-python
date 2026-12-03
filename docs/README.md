@@ -15,5 +15,5 @@ Start with the [quick start](../README.md#quick-start-5-minutes), then pick a gu
 11. [API reference](api-reference.md)
 
 These guides cover the SDK calls. Server behaviour (routes, limits, configuration) is documented
-in the [RelataDB docs](https://github.com/relatadb/RelataDB/tree/develop/docs/src), linked from
+in the [RelataDB docs](https://relatadb.dev/docs), linked from
 each guide.

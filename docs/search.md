@@ -10,7 +10,7 @@ ACL and cell masking apply as they do to a SQL query.
 | `VectorClient.hybrid_search`, `similar_to`, `knn_search` | `POST /v1/query` | BM25 + vector fusion, multi-vector similarity, pure KNN |
 | `client.query("HYBRID_SEARCH FROM ...")` | `POST /v1/query` | The same operators in SQL, with the result's `embedding` flag |
 
-See the server's [Search and retrieval](https://github.com/relatadb/RelataDB/blob/develop/docs/src/end-users/search.md)
+See the server's [Search and retrieval](https://relatadb.dev/docs/reference/search)
 guide for ranking, typo tolerance and index behaviour.
 
 ## The lexical fallback
@@ -28,7 +28,7 @@ if result.embedding and not result.embedding.semantic:
 
 `EmbeddingFlag.mode` is `"semantic"`, `"lexical-fallback"` or `"caller-vector"`. Set
 `RELATA_QUERY_EMBED_POLICY=strict` on the server to refuse instead of falling back. See the
-[embedder sidecar guide](https://github.com/relatadb/RelataDB/blob/develop/docs/src/guides/embedder-sidecar.md).
+[embedder sidecar guide](https://relatadb.dev/docs/guides/llm-embedding).
 
 ## Full-text search
 

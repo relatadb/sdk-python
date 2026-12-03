@@ -17,7 +17,7 @@ routes such as schema branches, `ontology_migrate` and `enrichment_rules`. `rela
 `relata token rotate <id>` and `relata token revoke <id>` manage keys. The server credentials
 `RELATA_BEARER_TOKEN` and `RELATA_ADMIN_TOKEN` are never accepted on a data request.
 
-See [Security: credentials at a glance](https://github.com/relatadb/RelataDB/blob/develop/docs/src/end-users/security.md)
+See [Security: credentials at a glance](https://relatadb.dev/docs/guides/security)
 for the full table.
 
 ## Pass the key to the SDK
@@ -57,7 +57,7 @@ other than `"default"` is refused with 403. Multi-tenancy is a Relata Enterprise
 
 Purpose is not a credential, but every query carries one. `RelataClient(..., purpose=...)` sets a
 default, and most methods accept `purpose=` per call. `RelataClient.query` raises `PurposeError`
-locally when neither is set. On the server, purpose mode is `open` by default: a declared purpose
+locally when neither is set (the server does not require one; see #7179). On the server, purpose mode is `open` by default: a declared purpose
 is recorded in the audit log. See [Querying](querying.md#purpose).
 
 ## Rotate and revoke your own key

@@ -3,11 +3,9 @@
 ## Generated method reference
 
 Every public method of every client, with its parameters and docstring, is in the generated
-[SDK method reference](https://github.com/relatadb/RelataDB/blob/develop/docs/src/reference/sdk-methods.md).
-It is built from this source by `scripts/gen_sdk_reference.py` in the RelataDB monorepo, which
-lists the Python, TypeScript and Go spelling of each method side by side, and the monorepo's docs
-check fails when it is out of date. Which capability each SDK covers is tracked in
-[`sdks/COVERAGE.md`](https://github.com/relatadb/RelataDB/blob/develop/sdks/COVERAGE.md).
+[SDK method reference](https://relatadb.dev/docs/sdks/overview).
+It is generated from this source and lists the Python, TypeScript and Go spelling of each method
+side by side.
 
 The docstrings are also available in your editor and with `help()`, for example
 `help(relata.RelataClient.query)`.
