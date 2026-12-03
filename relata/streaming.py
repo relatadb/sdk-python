@@ -97,6 +97,14 @@ async def _aclassify_capped_error(transport: AsyncHttpTransport, resp: httpx.Res
     _raise_stream_http_error(resp, raw)
 
 
+def _query_body(sql: str, purpose: str | None) -> dict[str, str]:
+    """``/v1/query/{stream,arrow}`` body; ``purpose`` only when set (#7179)."""
+    body = {"sql": sql}
+    if purpose:
+        body["purpose"] = purpose
+    return body
+
+
 class StreamingClient:
     """Synchronous streaming client — row streams + SSE consumers."""
 
@@ -107,13 +115,9 @@ class StreamingClient:
     def from_client(cls, client: RelataClient) -> StreamingClient:
         return cls(client)
 
-    def _purpose(self, purpose: str | None) -> str:
-        eff = purpose or self._client._default_purpose  # noqa: SLF001
-        if not eff:
-            from relata.exceptions import PurposeError
-
-            raise PurposeError("Streaming queries require a purpose.")
-        return eff
+    def _purpose(self, purpose: str | None) -> str | None:
+        # PURPOSE is optional on the server (#7179): no purpose → none sent.
+        return purpose or self._client._default_purpose or None  # noqa: SLF001
 
     # ------------------------------------------------------------------
     # Row streaming (NDJSON)
@@ -139,7 +143,7 @@ class StreamingClient:
             "POST",
             "/v1/query/stream",
             headers={"Accept": "application/x-ndjson"},
-            json={"purpose": eff_purpose, "sql": sql},
+            json=_query_body(sql, eff_purpose),
         ) as resp:
             if not resp.is_success:
                 # Materialise the error body for classification.
@@ -180,7 +184,7 @@ class StreamingClient:
         with sync._client.stream(  # noqa: SLF001
             "POST",
             "/v1/query/arrow",
-            json={"purpose": eff_purpose, "sql": sql},
+            json=_query_body(sql, eff_purpose),
         ) as resp:
             if not resp.is_success:
                 _classify_capped_error(sync, resp)
@@ -328,13 +332,9 @@ class AsyncStreamingClient:
     def from_client(cls, client: RelataClient) -> AsyncStreamingClient:
         return cls(client)
 
-    def _purpose(self, purpose: str | None) -> str:
-        eff = purpose or self._client._default_purpose  # noqa: SLF001
-        if not eff:
-            from relata.exceptions import PurposeError
-
-            raise PurposeError("Streaming queries require a purpose.")
-        return eff
+    def _purpose(self, purpose: str | None) -> str | None:
+        # PURPOSE is optional on the server (#7179): no purpose → none sent.
+        return purpose or self._client._default_purpose or None  # noqa: SLF001
 
     async def query_rows(
         self,
@@ -357,7 +357,7 @@ class AsyncStreamingClient:
                 "POST",
                 "/v1/query/stream",
                 headers={"Accept": "application/x-ndjson"},
-                json={"purpose": eff_purpose, "sql": sql},
+                json=_query_body(sql, eff_purpose),
             ) as resp:
                 if not resp.is_success:
                     await _aclassify_capped_error(async_transport, resp)
@@ -398,7 +398,7 @@ class AsyncStreamingClient:
             async with async_transport._client.stream(  # noqa: SLF001
                 "POST",
                 "/v1/query/arrow",
-                json={"purpose": eff_purpose, "sql": sql},
+                json=_query_body(sql, eff_purpose),
             ) as resp:
                 if not resp.is_success:
                     await _aclassify_capped_error(async_transport, resp)

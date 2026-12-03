@@ -343,8 +343,7 @@ class QueryBuilder:
         :class:`~relata.client.RelataClient`.
 
         Args:
-            purpose: Purpose string registered in the tenant's
-                ``PurposeRegistry``, e.g. ``"analytics"``, ``"audit"``.
+            purpose: Declared purpose, e.g. ``"analytics"``, ``"audit"``.
 
         Returns:
             ``self``
@@ -540,7 +539,7 @@ class QueryBuilder:
             :class:`~relata.models.QueryResult`
 
         Raises:
-            :class:`~relata.exceptions.PurposeError`: No purpose set.
+            :class:`~relata.exceptions.PurposeError`: The server rejected the purpose.
             :class:`~relata.exceptions.QuotaError`: Quota exhausted.
             :class:`~relata.exceptions.AuthError`: Invalid/missing token.
             :class:`~relata.exceptions.ConnectionError`: Server unreachable.

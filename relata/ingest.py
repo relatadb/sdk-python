@@ -214,6 +214,18 @@ def _detect_headers(detect_packs: str | None) -> dict[str, str]:
     return {}
 
 
+def _plain_headers(detect_packs: str | None, durability: str | None) -> dict[str, str]:
+    """Headers for the plain ``POST /v1/ingest`` door: SmartIngest override plus
+    ``X-Relata-Durability`` (#7179). The plain door honours ``sync`` too (the
+    response is held until the rows are WAL-synced and applied), so a durable
+    request must never be downgraded to a queued one just because no envelope
+    option was set."""
+    headers = _detect_headers(detect_packs)
+    if durability:
+        headers["X-Relata-Durability"] = durability
+    return headers
+
+
 def _envelope_headers(
     detect_packs: str | None,
     idempotency_key: str | None,
@@ -343,7 +355,8 @@ class IngestClient:
           reused by the transport's retries (``max_retries``); pass your own key
           to retry exactly-once across separate calls.
         - ``durability`` — ``"sync"`` sends ``X-Relata-Durability: sync`` (WAL
-          fsynced before the response).
+          fsynced before the response) on both doors: the plain ``/v1/ingest``
+          route and ``/v1/ingest/bulk`` (#7179).
         - ``source_checkpoint`` — ``{"source", "position", "expected_position"?}``;
           the server advances the durable checkpoint only after a successful
           synchronous write (requires ``durability="sync"``).
@@ -386,7 +399,7 @@ class IngestClient:
             f"/v1/ingest?{self._params(object_type, purpose)}",
             body,
             content_type="application/x-ndjson",
-            extra_headers=_detect_headers(detect_packs),
+            extra_headers=_plain_headers(detect_packs, durability),
         )
 
     def bulk_csv(
@@ -606,7 +619,7 @@ class AsyncIngestClient:
             f"/v1/ingest?{self._params(object_type, purpose)}",
             body,
             content_type="application/x-ndjson",
-            extra_headers=_detect_headers(detect_packs),
+            extra_headers=_plain_headers(detect_packs, durability),
         )
 
     async def bulk_csv(
