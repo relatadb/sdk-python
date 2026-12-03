@@ -37,3 +37,20 @@ def test_create_and_delete_link_send_valid_time_only_when_given() -> None:
         "target_id": "p2",
         "valid_to": "2025-03-01",
     }
+
+
+def test_create_links_sends_on_conflict_only_when_given() -> None:
+    """ADR-0321: on_conflict is a request-level field."""
+    client = RelataClient("http://example.invalid")
+    seen: list[object] = []
+
+    def post(path: str, body: object, **_: object) -> dict[str, object]:
+        seen.append(body)
+        return {"ok": True}
+
+    client._sync.post = post  # type: ignore[method-assign]  # noqa: SLF001
+    edge = {"link_name": "KNOWS", "source_id": "p1", "source_type": "Person",
+            "target_id": "p2", "target_type": "Person"}
+    client.create_links([edge])
+    client.create_links([edge], on_conflict="update")
+    assert seen == [{"edges": [edge]}, {"edges": [edge], "on_conflict": "update"}]

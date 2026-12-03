@@ -1093,16 +1093,20 @@ class RelataClient:
         *,
         idempotency_key: str | None = None,
         durability: str | None = None,
+        on_conflict: str | None = None,
     ) -> dict[str, object]:
         """Bulk-create up to 5000 edges in one idempotent, durable request.
 
         Each edge is ``{"link_name", "source_id", "source_type", "target_id",
-        "target_type", "weight"?, "properties"?}``; ``properties`` follows the
-        same rules as in :meth:`create_link`. Edges are keyed by ``(link_name,
-        source_id, target_id)`` within the tenant: an existing current edge is
-        counted under ``already_present`` and never written twice, so a retry
-        after a timeout or crash cannot duplicate. ``idempotency_key`` (sent as
-        ``Idempotency-Key``) additionally replays the first response.
+        "target_type", "weight"?, "properties"?, "valid_from"?, "valid_to"?}``;
+        ``properties`` follows the same rules as in :meth:`create_link`. Edge
+        versions are keyed by ``(link_name, source_id, target_id, valid_from,
+        valid_to)`` within the tenant: an existing version is counted under
+        ``already_present`` and never written twice, so a retry after a timeout
+        or crash cannot duplicate. ``on_conflict`` is ``"skip"`` (server
+        default) or ``"update"``, which replaces a version whose weight or
+        properties changed (counted under ``updated``). ``idempotency_key``
+        (sent as ``Idempotency-Key``) additionally replays the first response.
         ``durability`` is ``"sync"`` (server default when persistent) or
         ``"async"``. Sends ``POST /v1/links/batch``.
         """
@@ -1111,7 +1115,10 @@ class RelataClient:
             headers["Idempotency-Key"] = idempotency_key
         if durability is not None:
             headers["X-Relata-Durability"] = durability
-        return self._sync.post("/v1/links/batch", {"edges": edges}, extra_headers=headers or None)
+        body: dict[str, object] = {"edges": edges}
+        if on_conflict is not None:
+            body["on_conflict"] = on_conflict
+        return self._sync.post("/v1/links/batch", body, extra_headers=headers or None)
 
     @staticmethod
     def _link_list_path(
