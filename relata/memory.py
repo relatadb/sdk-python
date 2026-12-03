@@ -181,8 +181,8 @@ class Memory:
         base_url: Relata server URL, e.g. ``"http://localhost:9090"``.
         purpose: Declared purpose token, recorded for audit and enforced by
             ACL. Required and non-empty.
-        bearer_token: Optional bearer token (required when the server sets
-            ``RELATA_BEARER_TOKEN``).
+        bearer_token: Optional API key from ``relata token create``, sent as
+            ``Authorization: Bearer <key>``.
         session_id: Default session id applied to ``add``/``search`` when not
             overridden per call.
         timeout: Per-request timeout in seconds.

@@ -31,11 +31,16 @@ class RelataMemory:
         base_url: str | None = None,
         purpose: str | None = None,
         session_id: str = "",
+        bearer_token: str | None = None,
         memory_key: str = "history",
         top_k: int = 5,
     ) -> None:
         self._backend = RelataMemoryBackend(
-            memory, base_url=base_url, purpose=purpose, session_id=session_id
+            memory,
+            base_url=base_url,
+            purpose=purpose,
+            session_id=session_id,
+            bearer_token=bearer_token,
         )
         self.memory_key = memory_key
         self.top_k = top_k

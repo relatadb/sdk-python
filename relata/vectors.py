@@ -90,16 +90,9 @@ class VectorClient:
     def from_client(cls, client: RelataClient) -> VectorClient:
         return cls(client)
 
-    def _purpose(self, purpose: str | None) -> str:
-        eff = purpose or self._client._default_purpose  # noqa: SLF001
-        if not eff:
-            from relata.exceptions import PurposeError
-
-            raise PurposeError(
-                "Vector operations require a purpose. Pass purpose= to the call "
-                "or set a default on the RelataClient."
-            )
-        return eff
+    def _purpose(self, purpose: str | None) -> str | None:
+        # PURPOSE is optional on the server (#7179): no purpose → none sent.
+        return purpose or self._client._default_purpose or None  # noqa: SLF001
 
     def knn_search(
         self,
@@ -255,16 +248,9 @@ class AsyncVectorClient:
     def from_client(cls, client: RelataClient) -> AsyncVectorClient:
         return cls(client)
 
-    def _purpose(self, purpose: str | None) -> str:
-        eff = purpose or self._client._default_purpose  # noqa: SLF001
-        if not eff:
-            from relata.exceptions import PurposeError
-
-            raise PurposeError(
-                "Vector operations require a purpose. Pass purpose= to the call "
-                "or set a default on the RelataClient."
-            )
-        return eff
+    def _purpose(self, purpose: str | None) -> str | None:
+        # PURPOSE is optional on the server (#7179): no purpose → none sent.
+        return purpose or self._client._default_purpose or None  # noqa: SLF001
 
     async def knn_search(
         self,

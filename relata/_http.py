@@ -30,6 +30,7 @@ from relata.exceptions import (
     NotFoundError,
     PreconditionFailedError,
     PurposeError,
+    QuotaError,
     RateLimitedError,
     RelataError,
     ResponseTooLargeError,
@@ -483,8 +484,11 @@ def _classify_error_inner(
             **base_kwargs,
         )
     if status_code == 429:
-        return RateLimitedError(
-            f"Rate limited: {detail}",
+        # #7179: a quota code (``quota-exceeded``, ``*-quota-exceeded``,
+        # ``REL_QUOTA``) is a QuotaError; a plain throttle stays RateLimitedError.
+        cls = QuotaError if _is_quota_problem(code, type_url) else RateLimitedError
+        return cls(
+            f"{'Quota exceeded' if cls is QuotaError else 'Rate limited'}: {detail}",
             status_code=status_code,
             rate_limit_limit=rate_limit_limit,
             rate_limit_remaining=rate_limit_remaining,
@@ -498,6 +502,22 @@ def _classify_error_inner(
             **base_kwargs,
         )
     return RelataError(detail, status_code=status_code, **base_kwargs)
+
+
+def _is_quota_problem(code: str | None, type_url: str | None) -> bool:
+    """True when a 429 problem names a quota rather than a rate limit (#7179).
+
+    Matches the catalogue's quota codes (``quota-exceeded``,
+    ``rule-quota-exceeded``, ``upload-quota-exceeded``,
+    ``media-work-quota-exceeded``) and the query engine's ``REL_QUOTA``, on the
+    ``code`` member or the last segment of the problem ``type`` URL.
+    """
+    if code and "quota" in code.lower():
+        return True
+    if type_url:
+        last = type_url.rstrip("/").rsplit("/", 1)[-1].lower()
+        return "quota" in last
+    return False
 
 
 def _build_headers(

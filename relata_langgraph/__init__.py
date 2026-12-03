@@ -27,7 +27,9 @@ Requirements:
     - ``httpx`` (already a package dependency)
     - ``langgraph`` (optional extra: ``pip install relata-sdk[langgraph]``)
     - ``RELATA_ENDPOINT`` or explicit ``endpoint`` argument
-    - ``RELATA_BEARER_TOKEN`` or explicit ``token`` argument
+    - an explicit ``token`` argument: an API key from ``relata token create``
+      (``RELATA_BEARER_TOKEN`` / ``RELATA_ADMIN_TOKEN`` never authenticate data
+      requests)
 
 Verified against ``langgraph`` 1.2.x / ``langgraph-checkpoint`` 4.1.x.
 
@@ -39,7 +41,7 @@ Example (Python, sync graph)::
 
     checkpointer = RelataCheckpointer(
         endpoint=os.environ["RELATA_ENDPOINT"],
-        token=os.environ.get("RELATA_BEARER_TOKEN", ""),
+        token=api_key,  # from `relata token create`
     )
 
     workflow = StateGraph(dict)

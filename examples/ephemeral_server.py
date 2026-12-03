@@ -17,6 +17,8 @@ import socket
 import subprocess
 import time
 
+import httpx
+
 from relata import RelataClient
 
 
@@ -41,7 +43,11 @@ def wait_for_port(port: int, timeout: float = 10.0) -> None:
 def main() -> None:
     binary = os.getenv("RELATA_BIN", "relata")
     port = free_port()
-    token = "relata-test"
+    admin_port = free_port()
+    # The server needs both tokens to start, but neither authenticates data
+    # requests in 3.0: the client uses an API key minted below (#7179).
+    boot_token = "relata-test-boot"
+    admin_token = "relata-test-admin"
 
     print(f"Spawning {binary} serve on port {port} ...")
     child = subprocess.Popen(
@@ -49,14 +55,26 @@ def main() -> None:
         env={
             **os.environ,
             "RELATA_PORT": str(port),
-            "RELATA_BEARER_TOKEN": token,
+            "RELATA_ADMIN_BIND": f"127.0.0.1:{admin_port}",
+            "RELATA_BEARER_TOKEN": boot_token,
+            "RELATA_ADMIN_TOKEN": admin_token,
             "RELATA_LOG_LEVEL": "warn",
         },
     )
     try:
         wait_for_port(port)
+        wait_for_port(admin_port)
         url = f"http://127.0.0.1:{port}"
         print(f"Server ready at {url}")
+        # Same as `relata token create`: mint an API key on the admin listener.
+        minted = httpx.post(
+            f"http://127.0.0.1:{admin_port}/admin/tokens",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"description": "ephemeral-example"},
+            timeout=10.0,
+        )
+        minted.raise_for_status()
+        token = minted.json()["secret"]
 
         relata = RelataClient(url, bearer_token=token, purpose="analytics")
         health = relata.health()

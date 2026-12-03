@@ -45,7 +45,7 @@ from relata.dns_tunnel import (
     DNS_TUNNEL_TYPES,
     dns_tunnel_result,
 )
-from relata.exceptions import PurposeError, RelataError
+from relata.exceptions import RelataError
 from relata.models import (
     AlertSubmitReceipt,
     AlertSubmitRequest,
@@ -96,6 +96,127 @@ def _delete_link_body(
     if valid_to is not None:
         body["valid_to"] = valid_to
     return body
+
+
+def _create_link_body(
+    link_name: str,
+    source_id: str,
+    source_type: str,
+    target_id: str,
+    target_type: str,
+    properties: dict[str, str | int | float | bool] | None,
+    valid_from: str | int | None,
+    valid_to: str | int | None,
+) -> dict[str, object]:
+    """``POST /v1/links`` body shared by ``create_link`` / ``acreate_link``."""
+    body: dict[str, object] = {
+        "link_name": link_name,
+        "source_id": source_id,
+        "source_type": source_type,
+        "target_id": target_id,
+        "target_type": target_type,
+    }
+    if properties is not None:
+        body["properties"] = properties
+    if valid_from is not None:
+        body["valid_from"] = valid_from
+    if valid_to is not None:
+        body["valid_to"] = valid_to
+    return body
+
+
+def _create_links_request(
+    edges: list[dict[str, object]],
+    idempotency_key: str | None,
+    durability: str | None,
+    on_conflict: str | None,
+) -> tuple[dict[str, object], dict[str, str] | None]:
+    """``POST /v1/links/batch`` body and headers (``create_links`` / ``acreate_links``)."""
+    headers: dict[str, str] = {}
+    if idempotency_key is not None:
+        headers["Idempotency-Key"] = idempotency_key
+    if durability is not None:
+        headers["X-Relata-Durability"] = durability
+    body: dict[str, object] = {"edges": edges}
+    if on_conflict is not None:
+        body["on_conflict"] = on_conflict
+    return body, headers or None
+
+
+def _graph_dijkstra_sql(object_type: str, from_id: str, to_id: str) -> str:
+    return (
+        f"GRAPH_DIJKSTRA({_sql_literal(object_type)}, "
+        f"FROM => {_sql_literal(from_id)}, TO => {_sql_literal(to_id)})"
+    )
+
+
+def _graph_pagerank_sql(object_type: str, damping: float | None, max_iter: int | None) -> str:
+    parts = [f"GRAPH_PAGERANK({_sql_literal(object_type)}"]
+    if damping is not None:
+        parts.append(f", DAMPING => {damping}")
+    if max_iter is not None:
+        parts.append(f", MAX_ITER => {max_iter}")
+    parts.append(")")
+    return "".join(parts)
+
+
+def _graph_node_similarity_sql(object_type: str, node: str) -> str:
+    return f"GRAPH_NODE_SIMILARITY({_sql_literal(object_type)}, NODE => {_sql_literal(node)})"
+
+
+def _graph_link_predict_sql(object_type: str, from_id: str, to_id: str) -> str:
+    return (
+        f"GRAPH_LINK_PREDICT({_sql_literal(object_type)}, "
+        f"FROM => {_sql_literal(from_id)}, TO => {_sql_literal(to_id)})"
+    )
+
+
+def _graph_shortest_path_path(
+    from_id: str,
+    to_id: str,
+    max_hops: int | None,
+    as_of: str | int | None,
+    as_of_system: str | int | None,
+) -> str:
+    params: dict[str, str | int] = {"from": from_id, "to": to_id}
+    if max_hops is not None:
+        params["max_hops"] = max_hops
+    if as_of is not None:
+        params["as_of"] = as_of
+    if as_of_system is not None:
+        params["as_of_system"] = as_of_system
+    return f"/v1/graph/shortest-path?{urlencode(params)}"
+
+
+def _graph_traverse_path(
+    from_id: str,
+    direction: str | None,
+    max_depth: int | None,
+    limit: int | None,
+    as_of: str | int | None,
+    as_of_system: str | int | None,
+) -> str:
+    params: dict[str, str | int] = {"from": from_id}
+    if direction is not None:
+        params["direction"] = {"out": "outbound", "in": "inbound", "both": "any"}.get(
+            direction, direction
+        )
+    if max_depth is not None:
+        params["max_depth"] = max_depth
+    if limit is not None:
+        params["limit"] = limit
+    if as_of is not None:
+        params["as_of"] = as_of
+    if as_of_system is not None:
+        params["as_of_system"] = as_of_system
+    return f"/v1/graph/traverse?{urlencode(params)}"
+
+
+def _with_purpose(payload: dict[str, object], purpose: str | None) -> dict[str, object]:
+    """Add ``purpose`` to a ``/v1/query`` body only when one is set (#7179)."""
+    if purpose:
+        payload["purpose"] = purpose
+    return payload
 
 
 def _dialect_headers(dialect: str | None) -> dict[str, str] | None:
@@ -233,13 +354,14 @@ class RelataClient:
     Args:
         base_url: Base URL of the Relata server, e.g.
             ``"http://localhost:9090"``. Trailing slashes are stripped.
-        bearer_token: Optional Bearer token sent as
-            ``Authorization: Bearer <token>``.  Required when the server is
-            configured with ``RELATA_BEARER_TOKEN``.
+        bearer_token: Optional API key sent as ``Authorization: Bearer <key>``.
+            Create one with ``relata token create``; required by any server
+            that is not an open loopback dev node.
         purpose: Default purpose string for all queries made through this
-            client.  Can be overridden per-call.  If ``None`` you must pass
-            ``purpose=`` to every :meth:`query` call.  Common values:
-            ``"analytics"``, ``"audit"``, ``"analysis"``.
+            client.  Can be overridden per-call.  If ``None`` and no per-call
+            purpose is given, the query is sent without one (PURPOSE is
+            optional on the server).  Common values: ``"analytics"``,
+            ``"audit"``, ``"analysis"``.
         timeout: HTTP request timeout in seconds (default ``30.0``).
         tenant: Optional tenant / organisation id sent as ``X-Relata-Tenant-Id``
             on every request.  Required for multi-tenant deployments.  Set once
@@ -275,8 +397,9 @@ class RelataClient:
     Raises:
         :class:`~relata.exceptions.AuthError`: When the server rejects the
             bearer token (HTTP 401).
-        :class:`~relata.exceptions.PurposeError`: When a query is submitted
-            without a purpose and no default is set.
+        :class:`~relata.exceptions.PurposeError`: When the server rejects the
+            declared (or missing) purpose. PURPOSE is optional on the server;
+            the client never refuses to send a query that has none (#7179).
         :class:`~relata.exceptions.QuotaError`: When the per-principal cost
             quota is exhausted (HTTP 429).
         :class:`~relata.exceptions.ConnectionError`: When the server is
@@ -404,17 +527,15 @@ class RelataClient:
     # Purpose resolution
     # ------------------------------------------------------------------
 
-    def _resolve_purpose(self, purpose: str | None) -> str:
-        """Return the effective purpose, raising :class:`PurposeError` if unset."""
-        effective = purpose or self._default_purpose
-        if not effective:
-            raise PurposeError(
-                "Every Relata query must declare a purpose "
-                "(e.g. 'analytics', 'audit', 'analysis'). "
-                "Pass purpose= to query() or set a default: "
-                "RelataClient(base_url, purpose='analytics')."
-            )
-        return effective
+    def _resolve_purpose(self, purpose: str | None) -> str | None:
+        """Return the effective purpose: the per-call value, else the client default.
+
+        ``None`` when neither is set. PURPOSE is optional on the server
+        (ADR-125), so the SDK sends the query without one and lets the server's
+        purpose mode decide; a strict-mode server answers with a
+        :class:`PurposeError` (#7179).
+        """
+        return purpose or self._default_purpose or None
 
     # ------------------------------------------------------------------
     # Context manager — sync
@@ -509,8 +630,8 @@ class RelataClient:
                 With ``dialect="cypher"`` or ``dialect="gql"`` this carries a
                 Cypher / GQL (ISO/IEC 39075) statement instead of SQL.
             purpose: Purpose for this query.  Overrides the client-level
-                default.  Must be a value registered in the tenant's
-                ``PurposeRegistry``.  Common values: ``"analytics"``,
+                default.  Optional: with neither this nor a client
+                default, no purpose is sent.  Common values: ``"analytics"``,
                 ``"audit"``, ``"analysis"``, ``"monitoring"``.
             dialect: Optional query-language override sent as the
                 ``x-query-dialect`` header — ``"sql"``, ``"cypher"``, or
@@ -540,7 +661,8 @@ class RelataClient:
             :class:`~relata.models.QueryResult` — iterable over result rows.
 
         Raises:
-            :class:`~relata.exceptions.PurposeError`: No purpose set.
+            :class:`~relata.exceptions.PurposeError`: The server's purpose
+                mode rejected the declared (or missing) purpose.
             :class:`~relata.exceptions.QuotaError`: Quota exhausted.
             :class:`~relata.exceptions.AuthError`: Invalid/missing token.
             :class:`~relata.exceptions.ConnectionError`: Server unreachable.
@@ -572,11 +694,9 @@ class RelataClient:
                 matcher="vf3",
             )
         """
-        effective_purpose = self._resolve_purpose(purpose)
-        payload: dict[str, object] = {
-            "purpose": effective_purpose,
-            "sql": _inject_matcher_hint(sql, matcher),
-        }
+        payload: dict[str, object] = _with_purpose(
+            {"sql": _inject_matcher_hint(sql, matcher)}, self._resolve_purpose(purpose)
+        )
         if query_vector is not None:
             payload["query_vector"] = query_vector
         if query_vector_model is not None:
@@ -622,12 +742,10 @@ class RelataClient:
             result = client.query_params("SELECT * FROM T WHERE id = ?", [42])
         """
         sql = _rewrite_question_mark_params(sql)
-        effective_purpose = self._resolve_purpose(purpose)
-        payload = {
-            "purpose": effective_purpose,
-            "sql": _inject_matcher_hint(sql, matcher),
-            "params": params,
-        }
+        payload = _with_purpose(
+            {"sql": _inject_matcher_hint(sql, matcher), "params": params},
+            self._resolve_purpose(purpose),
+        )
         data = self._sync.post("/v1/query", payload)
         return QueryResult.model_validate(data)
 
@@ -869,6 +987,11 @@ class RelataClient:
         payload: dict[str, object] = {"name": name, **kwargs}
         return self._sync.post("/v1/types", payload)
 
+    async def aregister_type(self, name: str, **kwargs: object) -> dict[str, object]:
+        """Async variant of :meth:`register_type` (``POST /v1/types``, #7179)."""
+        payload: dict[str, object] = {"name": name, **kwargs}
+        return await self._async.post("/v1/types", payload)
+
     def deregister_type(self, name: str) -> dict[str, object]:
         """Deregister an empty custom type. Admin token required; types with history or protected
         data are rejected.
@@ -1072,20 +1195,30 @@ class RelataClient:
         omitted ``valid_to`` leaves it open. Invalid times get 400
         ``invalid-link-validity``.
         """
-        body: dict[str, object] = {
-            "link_name": link_name,
-            "source_id": source_id,
-            "source_type": source_type,
-            "target_id": target_id,
-            "target_type": target_type,
-        }
-        if properties is not None:
-            body["properties"] = properties
-        if valid_from is not None:
-            body["valid_from"] = valid_from
-        if valid_to is not None:
-            body["valid_to"] = valid_to
+        body = _create_link_body(
+            link_name, source_id, source_type, target_id, target_type,
+            properties, valid_from, valid_to,
+        )
         return self._sync.post("/v1/links", body)
+
+    async def acreate_link(
+        self,
+        link_name: str,
+        source_id: str,
+        source_type: str,
+        target_id: str,
+        target_type: str,
+        *,
+        properties: dict[str, str | int | float | bool] | None = None,
+        valid_from: str | int | None = None,
+        valid_to: str | int | None = None,
+    ) -> dict[str, object]:
+        """Async variant of :meth:`create_link` (``POST /v1/links``, #7179)."""
+        body = _create_link_body(
+            link_name, source_id, source_type, target_id, target_type,
+            properties, valid_from, valid_to,
+        )
+        return await self._async.post("/v1/links", body)
 
     def create_links(
         self,
@@ -1110,15 +1243,20 @@ class RelataClient:
         ``durability`` is ``"sync"`` (server default when persistent) or
         ``"async"``. Sends ``POST /v1/links/batch``.
         """
-        headers: dict[str, str] = {}
-        if idempotency_key is not None:
-            headers["Idempotency-Key"] = idempotency_key
-        if durability is not None:
-            headers["X-Relata-Durability"] = durability
-        body: dict[str, object] = {"edges": edges}
-        if on_conflict is not None:
-            body["on_conflict"] = on_conflict
-        return self._sync.post("/v1/links/batch", body, extra_headers=headers or None)
+        body, headers = _create_links_request(edges, idempotency_key, durability, on_conflict)
+        return self._sync.post("/v1/links/batch", body, extra_headers=headers)
+
+    async def acreate_links(
+        self,
+        edges: list[dict[str, object]],
+        *,
+        idempotency_key: str | None = None,
+        durability: str | None = None,
+        on_conflict: str | None = None,
+    ) -> dict[str, object]:
+        """Async variant of :meth:`create_links` (``POST /v1/links/batch``, #7179)."""
+        body, headers = _create_links_request(edges, idempotency_key, durability, on_conflict)
+        return await self._async.post("/v1/links/batch", body, extra_headers=headers)
 
     @staticmethod
     def _link_list_path(
@@ -1389,12 +1527,9 @@ class RelataClient:
         self, object_type: str, from_id: str, to_id: str, *, purpose: str | None = None
     ) -> dict[str, object]:
         """Shortest path between two entities."""
-        p = purpose or self._default_purpose or "analytics"
-        sql = (
-            f"GRAPH_DIJKSTRA({_sql_literal(object_type)}, "
-            f"FROM => {_sql_literal(from_id)}, TO => {_sql_literal(to_id)})"
+        return self._sync.post(
+            "/v1/query", self._graph_body(_graph_dijkstra_sql(object_type, from_id, to_id), purpose)
         )
-        return self._sync.post("/v1/query", {"purpose": p, "sql": sql})
 
     def graph_shortest_path(
         self,
@@ -1411,14 +1546,9 @@ class RelataClient:
         door's ``max_hops`` ceiling (#2344). ``as_of`` / ``as_of_system`` read the
         graph at a valid / system time (integer nanoseconds or UTC ISO-8601).
         """
-        params: dict[str, str | int] = {"from": from_id, "to": to_id}
-        if max_hops is not None:
-            params["max_hops"] = max_hops
-        if as_of is not None:
-            params["as_of"] = as_of
-        if as_of_system is not None:
-            params["as_of_system"] = as_of_system
-        return self._sync.get(f"/v1/graph/shortest-path?{urlencode(params)}")
+        return self._sync.get(
+            _graph_shortest_path_path(from_id, to_id, max_hops, as_of, as_of_system)
+        )
 
     def graph_traverse(
         self,
@@ -1438,20 +1568,9 @@ class RelataClient:
         outbound); the shorthands ``"out"`` / ``"in"`` / ``"both"`` are accepted and mapped,
         because the server silently treats any other value as "do not expand".
         """
-        params: dict[str, str | int] = {"from": from_id}
-        if direction is not None:
-            params["direction"] = {"out": "outbound", "in": "inbound", "both": "any"}.get(
-                direction, direction
-            )
-        if max_depth is not None:
-            params["max_depth"] = max_depth
-        if limit is not None:
-            params["limit"] = limit
-        if as_of is not None:
-            params["as_of"] = as_of
-        if as_of_system is not None:
-            params["as_of_system"] = as_of_system
-        return self._sync.get(f"/v1/graph/traverse?{urlencode(params)}")
+        return self._sync.get(
+            _graph_traverse_path(from_id, direction, max_depth, limit, as_of, as_of_system)
+        )
 
     def graph_pagerank(
         self,
@@ -1462,43 +1581,36 @@ class RelataClient:
         purpose: str | None = None,
     ) -> dict[str, object]:
         """PageRank centrality."""
-        p = purpose or self._default_purpose or "analytics"
-        parts = [f"GRAPH_PAGERANK({_sql_literal(object_type)}"]
-        if damping is not None:
-            parts.append(f", DAMPING => {damping}")
-        if max_iter is not None:
-            parts.append(f", MAX_ITER => {max_iter}")
-        parts.append(")")
-        return self._sync.post("/v1/query", {"purpose": p, "sql": "".join(parts)})
+        return self._sync.post(
+            "/v1/query",
+            self._graph_body(_graph_pagerank_sql(object_type, damping, max_iter), purpose),
+        )
 
     def graph_scc(self, object_type: str, *, purpose: str | None = None) -> dict[str, object]:
         """Strongly connected components (fraud-ring detection)."""
-        p = purpose or self._default_purpose or "analytics"
         return self._sync.post(
-            "/v1/query", {"purpose": p, "sql": f"GRAPH_SCC({_sql_literal(object_type)})"}
+            "/v1/query", self._graph_body(f"GRAPH_SCC({_sql_literal(object_type)})", purpose)
         )
 
     def graph_cycles(self, object_type: str, *, purpose: str | None = None) -> dict[str, object]:
         """Cycle detection in the graph."""
-        p = purpose or self._default_purpose or "analytics"
         return self._sync.post(
-            "/v1/query", {"purpose": p, "sql": f"GRAPH_CYCLES({_sql_literal(object_type)})"}
+            "/v1/query", self._graph_body(f"GRAPH_CYCLES({_sql_literal(object_type)})", purpose)
         )
 
     def graph_community(self, object_type: str, *, purpose: str | None = None) -> dict[str, object]:
         """Community detection via label propagation."""
-        p = purpose or self._default_purpose or "analytics"
         return self._sync.post(
-            "/v1/query", {"purpose": p, "sql": f"GRAPH_COMMUNITY({_sql_literal(object_type)})"}
+            "/v1/query", self._graph_body(f"GRAPH_COMMUNITY({_sql_literal(object_type)})", purpose)
         )
 
     def graph_node_similarity(
         self, object_type: str, node: str, *, purpose: str | None = None
     ) -> dict[str, object]:
         """Node similarity — find entities similar to a seed node."""
-        p = purpose or self._default_purpose or "analytics"
-        sql = f"GRAPH_NODE_SIMILARITY({_sql_literal(object_type)}, NODE => {_sql_literal(node)})"
-        return self._sync.post("/v1/query", {"purpose": p, "sql": sql})
+        return self._sync.post(
+            "/v1/query", self._graph_body(_graph_node_similarity_sql(object_type, node), purpose)
+        )
 
     def graph_link_predict(
         self, object_type: str, from_id: str, to_id: str, *, purpose: str | None = None
@@ -1508,20 +1620,124 @@ class RelataClient:
         The engine requires both ``FROM =>`` and ``TO =>`` — mirrors
         :meth:`graph_dijkstra`'s FROM/TO shape.
         """
-        p = purpose or self._default_purpose or "analytics"
-        sql = (
-            f"GRAPH_LINK_PREDICT({_sql_literal(object_type)}, "
-            f"FROM => {_sql_literal(from_id)}, TO => {_sql_literal(to_id)})"
+        return self._sync.post(
+            "/v1/query",
+            self._graph_body(_graph_link_predict_sql(object_type, from_id, to_id), purpose),
         )
-        return self._sync.post("/v1/query", {"purpose": p, "sql": sql})
 
     def graph_triangle_count(
         self, object_type: str, *, purpose: str | None = None
     ) -> dict[str, object]:
         """Triangle count — measures graph density / cohesion."""
-        p = purpose or self._default_purpose or "analytics"
         return self._sync.post(
-            "/v1/query", {"purpose": p, "sql": f"TRIANGLE_COUNT({_sql_literal(object_type)})"}
+            "/v1/query", self._graph_body(f"TRIANGLE_COUNT({_sql_literal(object_type)})", purpose)
+        )
+
+    def _graph_body(self, sql: str, purpose: str | None) -> dict[str, object]:
+        """``/v1/query`` body for a graph operator: per-call purpose, else the
+        client default, else ``analytics`` (unchanged fallback)."""
+        return {"purpose": purpose or self._default_purpose or "analytics", "sql": sql}
+
+    # Async graph operators (#7179): same requests as the sync methods above.
+
+    async def agraph_dijkstra(
+        self, object_type: str, from_id: str, to_id: str, *, purpose: str | None = None
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_dijkstra`."""
+        return await self._async.post(
+            "/v1/query", self._graph_body(_graph_dijkstra_sql(object_type, from_id, to_id), purpose)
+        )
+
+    async def agraph_shortest_path(
+        self,
+        from_id: str,
+        to_id: str,
+        *,
+        max_hops: int | None = None,
+        as_of: str | int | None = None,
+        as_of_system: str | int | None = None,
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_shortest_path`."""
+        return await self._async.get(
+            _graph_shortest_path_path(from_id, to_id, max_hops, as_of, as_of_system)
+        )
+
+    async def agraph_traverse(
+        self,
+        from_id: str,
+        *,
+        direction: str | None = None,
+        max_depth: int | None = None,
+        limit: int | None = None,
+        as_of: str | int | None = None,
+        as_of_system: str | int | None = None,
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_traverse`."""
+        return await self._async.get(
+            _graph_traverse_path(from_id, direction, max_depth, limit, as_of, as_of_system)
+        )
+
+    async def agraph_pagerank(
+        self,
+        object_type: str,
+        *,
+        damping: float | None = None,
+        max_iter: int | None = None,
+        purpose: str | None = None,
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_pagerank`."""
+        return await self._async.post(
+            "/v1/query",
+            self._graph_body(_graph_pagerank_sql(object_type, damping, max_iter), purpose),
+        )
+
+    async def agraph_scc(
+        self, object_type: str, *, purpose: str | None = None
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_scc`."""
+        return await self._async.post(
+            "/v1/query", self._graph_body(f"GRAPH_SCC({_sql_literal(object_type)})", purpose)
+        )
+
+    async def agraph_cycles(
+        self, object_type: str, *, purpose: str | None = None
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_cycles`."""
+        return await self._async.post(
+            "/v1/query", self._graph_body(f"GRAPH_CYCLES({_sql_literal(object_type)})", purpose)
+        )
+
+    async def agraph_community(
+        self, object_type: str, *, purpose: str | None = None
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_community`."""
+        return await self._async.post(
+            "/v1/query", self._graph_body(f"GRAPH_COMMUNITY({_sql_literal(object_type)})", purpose)
+        )
+
+    async def agraph_node_similarity(
+        self, object_type: str, node: str, *, purpose: str | None = None
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_node_similarity`."""
+        return await self._async.post(
+            "/v1/query", self._graph_body(_graph_node_similarity_sql(object_type, node), purpose)
+        )
+
+    async def agraph_link_predict(
+        self, object_type: str, from_id: str, to_id: str, *, purpose: str | None = None
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_link_predict`."""
+        return await self._async.post(
+            "/v1/query",
+            self._graph_body(_graph_link_predict_sql(object_type, from_id, to_id), purpose),
+        )
+
+    async def agraph_triangle_count(
+        self, object_type: str, *, purpose: str | None = None
+    ) -> dict[str, object]:
+        """Async variant of :meth:`graph_triangle_count`."""
+        return await self._async.post(
+            "/v1/query", self._graph_body(f"TRIANGLE_COUNT({_sql_literal(object_type)})", purpose)
         )
 
     # ------------------------------------------------------------------
@@ -1975,7 +2191,8 @@ class RelataClient:
             :class:`~relata.models.QueryResult`.
 
         Raises:
-            :class:`~relata.exceptions.PurposeError`: No purpose set.
+            :class:`~relata.exceptions.PurposeError`: The server's purpose
+                mode rejected the declared (or missing) purpose.
             :class:`~relata.exceptions.QuotaError`: Quota exhausted.
             :class:`~relata.exceptions.AuthError`: Invalid/missing token.
             :class:`~relata.exceptions.ConnectionError`: Server unreachable.
@@ -1986,11 +2203,9 @@ class RelataClient:
                 result = await client.aquery("SELECT COUNT(*) FROM AuditLog")
                 print(result.rows)
         """
-        effective_purpose = self._resolve_purpose(purpose)
-        payload: dict[str, object] = {
-            "purpose": effective_purpose,
-            "sql": _inject_matcher_hint(sql, matcher),
-        }
+        payload: dict[str, object] = _with_purpose(
+            {"sql": _inject_matcher_hint(sql, matcher)}, self._resolve_purpose(purpose)
+        )
         if query_vector is not None:
             payload["query_vector"] = query_vector
         if query_vector_model is not None:
@@ -2009,12 +2224,10 @@ class RelataClient:
     ) -> QueryResult:
         """Async parameterized query — see :meth:`query_params` (#1162)."""
         sql = _rewrite_question_mark_params(sql)
-        effective_purpose = self._resolve_purpose(purpose)
-        payload = {
-            "purpose": effective_purpose,
-            "sql": _inject_matcher_hint(sql, matcher),
-            "params": params,
-        }
+        payload = _with_purpose(
+            {"sql": _inject_matcher_hint(sql, matcher), "params": params},
+            self._resolve_purpose(purpose),
+        )
         data = await self._async.post("/v1/query", payload)
         return QueryResult.model_validate(data)
 
@@ -2154,7 +2367,7 @@ class RelataClient:
 
         Raises:
             :class:`~relata.exceptions.AuthError`: Invalid/missing token.
-            :class:`~relata.exceptions.QuotaError`: Ingest queue full (HTTP 429).
+            :class:`~relata.exceptions.RateLimitedError`: Ingest queue full (HTTP 429).
             :class:`~relata.exceptions.ConnectionError`: Server unreachable.
             :class:`~relata.exceptions.RelataError`: Validation or server error.
 
@@ -2286,6 +2499,8 @@ class RelataClient:
         query: str,
         variables: dict[str, object] | None = None,
         operation_name: str | None = None,
+        *,
+        purpose: str | None = None,
     ) -> dict[str, object] | list[dict[str, object]] | None:
         """Execute a GraphQL query against the governed query path (ADR-220).
 
@@ -2298,6 +2513,10 @@ class RelataClient:
                 dropped. String values are bound as quoted literals, so
                 variable content cannot inject SQL.
             operation_name: Optional operation name (multi-operation documents).
+            purpose: Purpose for this call; falls back to the client default.
+                Sent as the ``x-relata-purpose`` header, the only place the
+                server reads a GraphQL purpose (#7179). With neither set no
+                header is sent and the server uses its default purpose.
 
         Returns:
             The ``data`` field — a list of row objects for a query, or the
@@ -2311,7 +2530,16 @@ class RelataClient:
             body["variables"] = variables
         if operation_name is not None:
             body["operationName"] = operation_name
-        return _graphql_data(self._sync.post("/v1/graphql", body))
+        return _graphql_data(
+            self._sync.post(
+                "/v1/graphql", body, extra_headers=self._graphql_headers(purpose)
+            )
+        )
+
+    def _graphql_headers(self, purpose: str | None) -> dict[str, str] | None:
+        """``x-relata-purpose`` for a GraphQL call, or ``None`` when unset (#7179)."""
+        effective = self._resolve_purpose(purpose)
+        return {"x-relata-purpose": effective} if effective else None
 
 
     async def agraphql(
@@ -2319,11 +2547,17 @@ class RelataClient:
         query: str,
         variables: dict[str, object] | None = None,
         operation_name: str | None = None,
+        *,
+        purpose: str | None = None,
     ) -> dict[str, object] | list[dict[str, object]] | None:
-        """Async variant of :meth:`graphql`."""
+        """Async variant of :meth:`graphql` (sends ``x-relata-purpose`` the same way)."""
         body: dict[str, object] = {"query": query}
         if variables is not None:
             body["variables"] = variables
         if operation_name is not None:
             body["operationName"] = operation_name
-        return _graphql_data(await self._async.post("/v1/graphql", body))
+        return _graphql_data(
+            await self._async.post(
+                "/v1/graphql", body, extra_headers=self._graphql_headers(purpose)
+            )
+        )

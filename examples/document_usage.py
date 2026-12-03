@@ -20,7 +20,7 @@ idempotency_key = os.environ.get("RELATA_USAGE_IDEMPOTENCY_KEY", "answer-42:cita
 
 with RelataClient(
     os.environ.get("RELATA_URL", "http://localhost:9090"),
-    bearer_token=os.environ.get("RELATA_BEARER_TOKEN"),
+    bearer_token=os.environ.get("RELATA_API_KEY"),
     tenant=tenant,
 ) as client:
     target_literal = target_id.replace("'", "''")

@@ -59,7 +59,7 @@ def main() -> int:
         "LOCAL_MODEL_URL", "http://127.0.0.1:11434/v1/chat/completions"
     )
     model = os.environ.get("LOCAL_MODEL_ID", "")
-    token = os.environ.get("RELATA_BEARER_TOKEN")
+    token = os.environ.get("RELATA_API_KEY")
     question = " ".join(sys.argv[1:]).strip() or "List the most recent cases"
     if not model:
         raise SystemExit("Set LOCAL_MODEL_ID to a model already available locally.")

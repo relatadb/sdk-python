@@ -29,9 +29,14 @@ class RelataStorage:
         base_url: str | None = None,
         purpose: str | None = None,
         session_id: str = "",
+        bearer_token: str | None = None,
     ) -> None:
         self._backend = RelataMemoryBackend(
-            memory, base_url=base_url, purpose=purpose, session_id=session_id
+            memory,
+            base_url=base_url,
+            purpose=purpose,
+            session_id=session_id,
+            bearer_token=bearer_token,
         )
 
     def save(self, value: object, metadata: dict[str, Any] | None = None) -> None:

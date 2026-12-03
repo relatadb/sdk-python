@@ -37,7 +37,8 @@ class RelataMemoryBackend:
     """Framework-agnostic store/recall backend over :class:`relata.Memory`.
 
     Either pass an existing :class:`relata.Memory`, or ``base_url`` + ``purpose``
-    to construct one. ``record`` remembers the ids it stores so ``wipe`` can
+    (plus ``bearer_token``, the API key from ``relata token create``, for a
+    key-protected server, #7179) to construct one. ``record`` remembers the ids it stores so ``wipe`` can
     issue a governed retract for exactly those memories.
     """
 
@@ -48,11 +49,14 @@ class RelataMemoryBackend:
         base_url: str | None = None,
         purpose: str | None = None,
         session_id: str = "",
+        bearer_token: str | None = None,
     ) -> None:
         if memory is None:
             if not base_url or not purpose:
                 raise ValueError("pass either memory= or both base_url= and purpose=")
-            memory = Memory(base_url, purpose=purpose, session_id=session_id)
+            memory = Memory(
+                base_url, purpose=purpose, bearer_token=bearer_token, session_id=session_id
+            )
         self._memory = memory
         self._ids: list[str] = []
 

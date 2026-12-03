@@ -339,7 +339,7 @@ class ObjectClient:
 
         Raises:
             :class:`~relata.exceptions.ForbiddenError`: Not authorised.
-            :class:`~relata.exceptions.PurposeError`: No purpose set.
+            :class:`~relata.exceptions.PurposeError`: The server rejected the purpose.
         """
         _validate_object_type(object_type)
         safe_id = object_id.replace("'", "''")

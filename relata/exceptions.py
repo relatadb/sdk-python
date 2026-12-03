@@ -144,35 +144,6 @@ class PurposeError(RelataError):
         )
 
 
-class QuotaError(RelataError):
-    """Raised when the per-principal query-cost quota is exhausted (HTTP 429).
-
-    Alias for :class:`RateLimitedError` kept for backward compat.
-    """
-
-    def __init__(
-        self,
-        message: str,
-        status_code: int = 429,
-        code: str | None = None,
-        type_url: str | None = None,
-        retryable: bool = False,
-        request_id: str | None = None,
-        query_id: str | None = None,
-        retry_after: float | None = None,
-    ) -> None:
-        super().__init__(
-            message,
-            status_code=status_code,
-            code=code,
-            type_url=type_url,
-            retryable=retryable,
-            request_id=request_id,
-            query_id=query_id,
-            retry_after=retry_after,
-        )
-
-
 class AuthError(RelataError):
     """Raised when the server rejects the request as unauthenticated (HTTP 401)."""
 
@@ -351,3 +322,43 @@ class RateLimitedError(RelataError):
         self.rate_limit_limit = rate_limit_limit
         self.rate_limit_remaining = rate_limit_remaining
         self.rate_limit_reset = rate_limit_reset
+
+
+class QuotaError(RateLimitedError):
+    """HTTP 429 whose problem ``code`` names a quota (#7179).
+
+    Raised for ``quota-exceeded`` (per-principal cost-unit quota), the
+    route-specific ``*-quota-exceeded`` codes (``rule-``, ``upload-``,
+    ``media-work-``) and the query engine's ``REL_QUOTA``. A plain token-bucket
+    throttle (``rate-limited``) stays a :class:`RateLimitedError`. Because this
+    is a subclass, ``except RateLimitedError`` still catches every 429.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        status_code: int = 429,
+        code: str | None = None,
+        type_url: str | None = None,
+        retryable: bool = False,
+        request_id: str | None = None,
+        query_id: str | None = None,
+        retry_after: float | None = None,
+        *,
+        rate_limit_limit: float | None = None,
+        rate_limit_remaining: float | None = None,
+        rate_limit_reset: float | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=status_code,
+            retry_after=retry_after,
+            rate_limit_limit=rate_limit_limit,
+            rate_limit_remaining=rate_limit_remaining,
+            rate_limit_reset=rate_limit_reset,
+            code=code,
+            type_url=type_url,
+            retryable=retryable,
+            request_id=request_id,
+            query_id=query_id,
+        )
