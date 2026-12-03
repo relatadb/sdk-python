@@ -566,7 +566,7 @@ class ObjectClient:
             caught_up = not page.get("hasMore")
             if caught_up and wait_ms is None:
                 time.sleep(poll_interval)
-            elif waited and not page.get("events"):
+            elif caught_up and waited and not page.get("events"):
                 # An empty long-poll that returned early (a server that does not
                 # wait) must not spin: pace it like a plain poll.
                 rest = poll_interval - (time.monotonic() - began)
@@ -905,7 +905,7 @@ class AsyncObjectClient:
             caught_up = not page.get("hasMore")
             if caught_up and wait_ms is None:
                 await asyncio.sleep(poll_interval)
-            elif waited and not page.get("events"):
+            elif caught_up and waited and not page.get("events"):
                 # An empty long-poll that returned early (a server that does not
                 # wait) must not spin: pace it like a plain poll.
                 rest = poll_interval - (time.monotonic() - began)
