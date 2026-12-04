@@ -9,7 +9,7 @@ remain compatible.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -131,13 +131,16 @@ class HealthResponse(BaseModel):
 
     Attributes:
         status: ``"ok"`` when the node is healthy.
-        profile: Deployment profile (``"free"`` on the open edition).
-        node_id: Stable node identifier.
+        profile: Deployment profile (``"free"`` on the open edition). ``None``
+            when a network-facing node answers with the minimal body (#7222).
+        node_id: Stable node identifier, or ``None`` in the minimal body.
     """
 
     status: str = Field(..., description="'ok' when the node is healthy")
-    profile: str = Field(..., description="Deployment profile (free on the open edition)")
-    node_id: str = Field(..., description="Stable node identifier")
+    profile: Optional[str] = Field(
+        None, description="Deployment profile (free on the open edition)"
+    )
+    node_id: Optional[str] = Field(None, description="Stable node identifier")
 
     @property
     def is_healthy(self) -> bool:
