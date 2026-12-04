@@ -68,11 +68,6 @@ def test_durability_sync_header_on_envelope_bulk(
 
 
 @pytest.mark.scenario("ingest.durability_sync")
-@pytest.mark.xfail(
-    strict=False,
-    reason="#7179: durability='sync' is silently dropped on plain bulk ingest (no "
-    "X-Relata-Durability header unless an envelope-only option is also set)",
-)
 def test_durability_sync_header_on_plain_bulk(
     base_url: str, api_key: str, type_name: str
 ) -> None:

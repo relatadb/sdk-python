@@ -14,7 +14,6 @@ from relata.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
-    PurposeError,
     QuotaError,
     RateLimitedError,
     RelataError,
@@ -78,11 +77,11 @@ def test_idempotency_key_reuse_with_other_body_is_409_conflict(
 
 
 @pytest.mark.scenario("errors.purpose")
-def test_query_without_purpose_is_refused_client_side(base_url: str, api_key: str) -> None:
-    """Current SDK policy: no purpose, no request (#7179 item 3 tracks following the server mode)."""
+def test_query_without_purpose_follows_the_server_mode(base_url: str, api_key: str) -> None:
+    """#7179 item 3 (fixed in #7190): the SDK no longer refuses client-side; an open-mode
+    server answers a query sent with no purpose."""
     with relata.RelataClient(base_url, bearer_token=api_key) as no_purpose:
-        with pytest.raises(PurposeError):
-            no_purpose.query("SELECT 1")
+        no_purpose.query("SELECT 1")
 
 
 @pytest.fixture(scope="module")
